@@ -13,7 +13,12 @@ fi
 # dir=$SCRIPTS_DIR_ROOT
 
 : "${SCRIPTS_LOCAL_DIR:=$HOME/.local/share/s-scripts}"
-mkdir -p "$SCRIPTS_LOCAL_DIR"
+mkdir -p "$SCRIPTS_LOCAL_DIR" 2>/dev/null || true
+
+can_track=0
+if command -v jo >/dev/null 2>&1 && command -v sqlite-utils >/dev/null 2>&1; then
+  can_track=1
+fi
 
 s_script_path=""
 
@@ -36,8 +41,8 @@ checkScriptDir() {
       dir="$dir/$command"
     elif [[ -f "$dir/$command" ]]; then
       if [[ -x "$dir/$command" ]]; then
-        runid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$-$(date +%s%N)")
-        if [[ $IS_TOPLEVEL_CALL -eq 1 ]]; then
+        if [[ $can_track -eq 1 && $IS_TOPLEVEL_CALL -eq 1 ]]; then
+          runid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$-$(date +%s%N)")
           ( (
             set +e
             cmd="$(realpath "$dir/$command" --relative-to=$HOME)"
@@ -47,10 +52,13 @@ checkScriptDir() {
         fi
         if [[ -f "$dir/$command.inproc" ]] || [[ -n "${S_FORCE_INPROC:-""}" ]]; then
           source "$dir/$command" "$@"
-        elif [[ -f "$dir/$command.direnv" ]]; then
-          direnv exec "$dir" "$dir/$command" "$@"
-        elif [[ -f "$dir/.envrc" ]]; then
-          direnv exec "$dir" "$dir/$command" "$@"
+        elif [[ -f "$dir/$command.direnv" ]] || [[ -f "$dir/.envrc" ]]; then
+          if command -v direnv >/dev/null 2>&1; then
+            direnv exec "$dir" "$dir/$command" "$@"
+          else
+            echo "s: direnv not found, running '$command' without it" >&2
+            "$dir/$command" "$@"
+          fi
         elif [ -n "$use_debug_mode" ]; then
           set -x
           "$dir/$command" "$@"
@@ -58,7 +66,7 @@ checkScriptDir() {
         else
           "$dir/$command" "$@"
         fi
-        if [[ $IS_TOPLEVEL_CALL -eq 1 ]]; then
+        if [[ $can_track -eq 1 && $IS_TOPLEVEL_CALL -eq 1 ]]; then
           ( (
             set +e
             cmd="$(realpath "$dir/$command" --relative-to=$HOME)"
