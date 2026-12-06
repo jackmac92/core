@@ -1,10 +1,9 @@
 #compdef s
-S_SCRIPT_PASSTHRU_CMDS=(cat which whicha mkhelp new edit delete debug rename duplicate)
-S_SCRIPT_IGNORED_DIRNAMES=(goss.d)
 
 # Cache policy function - invalidate cache if any files in directories have changed
 _s_cache_policy() {
   local -a cached_paths
+  local dir
   # Get modification time of all script directories
   for dir in ${(s.:.)SCRIPTS_PATH}; do
     cached_paths=($cached_paths "$dir"/*(-*,/))
@@ -19,6 +18,8 @@ _s_cache_policy() {
 function __list_commands {
   local -a subcmds
   local state line dir next cache_id
+  local -a S_SCRIPT_PASSTHRU_CMDS=(cat which whicha mkhelp new edit delete debug rename duplicate)
+  local -a S_SCRIPT_IGNORED_DIRNAMES=(goss.d)
   dir="$1"
 
   # Setup caching
@@ -83,7 +84,11 @@ function __list_commands {
   fi
 }
 
-# Only process if SCRIPTS_PATH is set
-[[ -n "$SCRIPTS_PATH" ]] && for i in ${(s.:.)SCRIPTS_PATH}; do
-  __list_commands "$i"
-done
+_s() {
+  [[ -n "$SCRIPTS_PATH" ]] || return 1
+  for i in ${(s.:.)SCRIPTS_PATH}; do
+    __list_commands "$i"
+  done
+}
+
+_s "$@"
