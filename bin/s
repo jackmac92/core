@@ -12,7 +12,9 @@ fi
 
 # dir=$SCRIPTS_DIR_ROOT
 
-execution_tracker="$HOME/.local/scripts-dir-metrics/$(date +%F)"
+: "${SCRIPTS_LOCAL_DIR:=$HOME/.local/share/s-scripts}"
+mkdir -p "$SCRIPTS_LOCAL_DIR"
+
 s_script_path=""
 
 deadEndDirs=()
@@ -29,29 +31,26 @@ checkScriptDir() {
   shift
   while [[ $# -gt 0 ]]; do
     command="$1"
-
-    metrics_dir_path="$execution_tracker$dir/$command"
-
     shift
     if [[ -d "$dir/$command" ]]; then
       dir="$dir/$command"
     elif [[ -f "$dir/$command" ]]; then
       if [[ -x "$dir/$command" ]]; then
-        runid=$(uuidgen)
+        runid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$-$(date +%s%N)")
         if [[ $IS_TOPLEVEL_CALL -eq 1 ]]; then
           ( (
             set +e
             cmd="$(realpath "$dir/$command" --relative-to=$HOME)"
-            args="$@"
+            args="$*"
             jo ID="$runid" command="$cmd" args="$args" | sqlite-utils insert --pk ID "$SCRIPTS_LOCAL_DIR/s-scripts-meta.db" invocations -
           ) || true) &
         fi
         if [[ -f "$dir/$command.inproc" ]] || [[ -n "${S_FORCE_INPROC:-""}" ]]; then
           source "$dir/$command" "$@"
         elif [[ -f "$dir/$command.direnv" ]]; then
-          direnv exec $dir "$dir/$command" "$@"
+          direnv exec "$dir" "$dir/$command" "$@"
         elif [[ -f "$dir/.envrc" ]]; then
-          direnv exec $dir "$dir/$command" "$@"
+          direnv exec "$dir" "$dir/$command" "$@"
         elif [ -n "$use_debug_mode" ]; then
           set -x
           "$dir/$command" "$@"
@@ -61,8 +60,9 @@ checkScriptDir() {
         fi
         if [[ $IS_TOPLEVEL_CALL -eq 1 ]]; then
           ( (
+            set +e
             cmd="$(realpath "$dir/$command" --relative-to=$HOME)"
-            args="$@"
+            args="$*"
             jo ID="$runid" command="$cmd" args="$args" | sqlite-utils insert --pk ID "$SCRIPTS_LOCAL_DIR/s-scripts-meta.db" executions -
           ) || true) &
         fi

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+db="$SCRIPTS_LOCAL_DIR/s-scripts-meta.db"
 for ii in $(s meta list-all); do
-
-    if ! [ -e "$HOME/.local/scripts-dir-metrics/$ii" ]; then
+    count=$(sqlite3 "$db" "SELECT COUNT(*) FROM executions WHERE command = '${ii//\'/\'\'}'")
+    if [[ "$count" -eq 0 ]]; then
         echo "$ii"
     fi
 done
