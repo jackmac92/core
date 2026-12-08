@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Grant/revoke one user's access to ports on one tailnet host (tailnet policy file "grants").
+#   s tailscale acl allow <email> <port> [host=homeframe]   port: 8096 | tcp:8096 | udp:51820 | tcp:8000-8100
+#   s tailscale acl deny  <email> [port] [host=homeframe]   no port: remove all of <email>'s access to host
+#   s tailscale acl list
+# Shows a diff and asks before writing. The API write is plain JSON, so policy comments are dropped:
+# the full HuJSON (with comments) is backed up first to $BACKUP_DIR.
+set -euo pipefail
+
+API=https://api.tailscale.com/api/v2/tailnet/-/acl # "-" = the API key's own tailnet
+BACKUP_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/tailscale-acl"
+
+usage() { sed -n 2,5p "$0" | sed 's/^# \?//' >&2; exit 2; }
+cmd="${1:-}"; [[ $# -gt 0 ]] && shift
+case "$cmd" in allow | deny | list) ;; *) usage ;; esac
+
+key=$(bw get item tailscale | jq -r '.fields[] | select(.name == "api-key").value')
+# key via curl config on stdin-like fd, so it never shows up in `ps`
+api() { curl -fsS --fail-with-body -K <(printf 'user = "%s:"\n' "$key") "$@"; }
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+api -H 'Accept: application/json' -D "$tmp/headers" -o "$tmp/old.json" "$API"
+etag=$(grep -i '^etag:' "$tmp/headers" | cut -d' ' -f2- | tr -d '\r')
+
+if [[ "$cmd" == list ]]; then
+  jq '{grants: (.grants // []), acls: (.acls // [])}' "$tmp/old.json"
+  exit 0
+fi
+
+email="${1:-}"; [[ -n "$email" ]] || usage
+if [[ "$cmd" == allow ]]; then
+  port="${2:-}"; [[ -n "$port" ]] || usage
+  host="${3:-homeframe}"
+else
+  port="${2:-}"
+  host="${3:-homeframe}"
+fi
+[[ -z "$port" || "$port" == *:* ]] || port="tcp:$port"
+
+hostip=""
+if [[ "$cmd" == allow ]] && ! jq -e --arg h "$host" '.hosts[$h]' "$tmp/old.json" >/dev/null; then
+  hostip=$(tailscale ip -4 "$host") # adds a "hosts" alias so the grant reads by name
+fi
+
+jq --arg cmd "$cmd" --arg u "$email" --arg h "$host" --arg ip "$hostip" --arg p "$port" '
+  def mine: .src == [$u] and .dst == [$h];
+  if $cmd == "allow" then
+    (if $ip != "" then .hosts[$h] = $ip else . end)
+    | .grants //= []
+    | if any(.grants[]; mine)
+      then .grants |= map(if mine then .ip = ((.ip // []) + [$p] | unique) else . end)
+      else .grants += [{src: [$u], dst: [$h], ip: [$p]}] end
+  else
+    .grants //= []
+    | .grants |= map(if mine then .ip = (if $p == "" then [] else (.ip // []) - [$p] end) else . end)
+    | .grants |= map(select(.ip != []))
+  end' "$tmp/old.json" >"$tmp/new.json"
+
+if diff -q <(jq -S . "$tmp/old.json") <(jq -S . "$tmp/new.json") >/dev/null; then
+  echo "No change: $email already $([[ $cmd == allow ]] && echo has || echo lacks) ${port:-access} on $host."
+  exit 0
+fi
+diff -u --label current --label proposed <(jq -S . "$tmp/old.json") <(jq -S . "$tmp/new.json") || true
+
+# A catch-all rule makes per-user grants meaningless.
+if jq -e '[(.grants // [])[], (.acls // [])[]] | any((.src | index("*")) and (.dst | index("*") // index("*:*")))' "$tmp/new.json" >/dev/null; then
+  echo "WARNING: policy still has an allow-all rule (src \"*\" -> dst \"*\"); $email can reach everything until it's removed." >&2
+fi
+
+read -rp "Apply to tailnet policy? [y/N] " ok || ok=""
+[[ "$ok" == [yY] ]] || { echo "Aborted, nothing written."; exit 1; }
+
+mkdir -p "$BACKUP_DIR"
+backup="$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)-$$.hujson"
+api -H 'Accept: application/hujson' -o "$backup" "$API"
+
+api -X POST -H 'Content-Type: application/json' -H "If-Match: $etag" \
+  --data-binary @"$tmp/new.json" -o /dev/null "$API"
+echo "Applied. Previous policy (with comments): $backup"

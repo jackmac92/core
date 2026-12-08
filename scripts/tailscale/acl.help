@@ -1,0 +1,1 @@
+allow/deny a user tcp/udp ports on one tailnet host (default homeframe); list grants
