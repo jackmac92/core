@@ -1,5 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s globstar nullglob
 
-fd -e yml . .config/goss -x chronic goss -g {} v --format=json | jq '.results[]' -c | jq -s
+cd "$HOME"
 
+# ~/goss.yaml's gossfile keys are the globs to test. Run each file on its own
+# so one broken file can't hide results from the rest.
+mapfile -t globs < <(yq -r '.gossfile | keys[]' goss.yaml)
+files=()
+for g in "${globs[@]}"; do
+  files+=($g) # unquoted on purpose: expand the glob
+done
+
+failures=$(printf '%s\n' "${files[@]}" | sort -u | while read -r f; do
+  if out=$(goss -g "$f" v --format=json 2>&1); then continue; fi
+  if jq -e . >/dev/null 2>&1 <<<"$out"; then
+    jq -c '.results[] | select(.successful | not)' <<<"$out"
+  elif ! grep -q 'found 0 tests' <<<"$out"; then
+    # File itself broken (bad YAML/template): report it like a failed check.
+    jq -cn --arg f "$f" --arg e "$out" \
+      '{successful: false, "summary-line": "goss file error: \($f): \($e)"}'
+  fi # "found 0 tests" = template gated everything off on this host; not a failure
+done | jq -s .)
+
+echo "$failures"
+[ "$(jq length <<<"$failures")" -eq 0 ]
