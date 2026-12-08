@@ -66,7 +66,7 @@ fi
 diff -u --label current --label proposed <(jq -S . "$tmp/old.json") <(jq -S . "$tmp/new.json") || true
 
 # A catch-all rule makes per-user grants meaningless.
-if jq -e '[(.grants // [])[], (.acls // [])[]] | any((.src | index("*")) and (.dst | index("*") // index("*:*")))' "$tmp/new.json" >/dev/null; then
+if jq -e '[(.grants // [])[], (.acls // [])[]] | any(((.src // .users // []) | index("*")) and ((.dst // .ports // []) | (index("*") // index("*:*"))))' "$tmp/new.json" >/dev/null; then
   echo "WARNING: policy still has an allow-all rule (src \"*\" -> dst \"*\"); $email can reach everything until it's removed." >&2
 fi
 
