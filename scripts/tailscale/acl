@@ -19,7 +19,10 @@ key=$(bw get item tailscale | jq -r '.fields[] | select(.name == "api-key").valu
 api() { curl -fsS --fail-with-body -K <(printf 'user = "%s:"\n' "$key") "$@"; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-api -H 'Accept: application/json' -D "$tmp/headers" -o "$tmp/old.json" "$API"
+code=$(api -H 'Accept: application/json' -D "$tmp/headers" -o "$tmp/old.json" -w '%{http_code}' "$API") || {
+  [[ "${code:-}" == 401 ]] && echo "401: Tailscale API key expired/revoked (max 90 days). New one: https://login.tailscale.com/admin/settings/keys -> bw item 'tailscale' field 'api-key', then 'bw sync'." >&2
+  exit 1
+}
 etag=$(grep -i '^etag:' "$tmp/headers" | cut -d' ' -f2- | tr -d '\r')
 
 if [[ "$cmd" == list ]]; then
