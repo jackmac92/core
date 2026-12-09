@@ -45,7 +45,7 @@ Built-in introspection subcommands:
 - `source-s-scripts-envd` — source environment for scripts
 
 ### SQLite Tracking
-`s` records invocations and completions in `$SCRIPTS_LOCAL_DIR/s-scripts-meta.db` (tables: `invocations`, `executions`). Requires `jo` and `sqlite-utils`.
+`s` records each top-level run as one row in `invocations` in `$SCRIPTS_LOCAL_DIR/s-scripts-meta.db`: inserted before the script runs, then `rc` (exit code) and `ms` (duration) set by an EXIT trap. Requires `sqlite3`; schema is created/migrated by `bin/s` (`PRAGMA user_version`). `rc IS NULL` = still running or killed hard. The legacy `executions` table is no longer written. Self-check: `bash scripts/test_s_tracking.sh`.
 
 ## Testing Completion
 

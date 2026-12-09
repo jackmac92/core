@@ -3,7 +3,7 @@ set -euo pipefail
 
 db="$SCRIPTS_LOCAL_DIR/s-scripts-meta.db"
 for ii in $(s meta list-all); do
-    count=$(sqlite3 "$db" "SELECT COUNT(*) FROM executions WHERE command = '${ii//\'/\'\'}'")
+    count=$(sqlite3 "$db" "SELECT COUNT(*) FROM invocations WHERE rc = 0 AND command = '${ii//\'/\'\'}'")
     if [[ "$count" -eq 0 ]]; then
         echo "$ii"
     fi

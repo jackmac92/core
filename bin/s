@@ -15,10 +15,43 @@ fi
 : "${SCRIPTS_LOCAL_DIR:=$HOME/.local/share/s-scripts}"
 mkdir -p "$SCRIPTS_LOCAL_DIR" 2>/dev/null || true
 
+s_db="$SCRIPTS_LOCAL_DIR/s-scripts-meta.db"
 can_track=0
-if command -v jo >/dev/null 2>&1 && command -v sqlite-utils >/dev/null 2>&1; then
+if command -v sqlite3 >/dev/null 2>&1; then
   can_track=1
 fi
+
+# tracking must never break the script it wraps
+_s_sql() { sqlite3 -cmd '.timeout 2000' "$s_db" "$@" >/dev/null 2>&1 || true; }
+_s_q() { printf "'%s'" "${1//\'/\'\'}"; }
+
+# v1: one row per run in invocations, with exit code (rc) and duration (ms).
+# The legacy executions table is left in place; its rows backfill rc=0.
+_s_migrate() {
+  [[ "$(sqlite3 "$s_db" 'PRAGMA user_version' 2>/dev/null)" == 1 ]] && return
+  _s_sql <<'SQL'
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS invocations (ID TEXT PRIMARY KEY, command TEXT NOT NULL, args TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+ALTER TABLE invocations ADD COLUMN rc INTEGER;
+ALTER TABLE invocations ADD COLUMN ms INTEGER;
+-- fails harmlessly on a fresh DB with no executions table
+UPDATE invocations SET rc = 0 WHERE ID IN (SELECT ID FROM executions);
+PRAGMA user_version = 1;
+COMMIT;
+SQL
+}
+
+# runs on every exit path: normal, set -e abort, or a sourced script calling exit
+_s_finish() {
+  local rc=$?
+  _s_sql "UPDATE invocations SET rc = $rc, ms = $(((${EPOCHREALTIME/./} - _s_t0) / 1000)) WHERE ID = $(_s_q "$_s_runid")"
+  # child died of Ctrl-C: die of SIGINT too so calling shell loops stop, as bash would untrapped
+  if [[ -n ${_s_sigint:-} && $rc -eq 130 ]]; then
+    trap - INT
+    kill -INT $$
+  fi
+  return $rc
+}
 
 s_script_path=""
 
@@ -46,13 +79,16 @@ checkScriptDir() {
           do_track=1
         fi
         if [[ $do_track -eq 1 ]]; then
-          runid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$-$(date +%s%N)")
-          ( (
-            set +e
-            cmd="$(realpath "$dir/$command" --relative-to=$HOME)"
-            args="$*"
-            jo ID="$runid" command="$cmd" args="$args" | sqlite-utils insert --pk ID "$SCRIPTS_LOCAL_DIR/s-scripts-meta.db" invocations -
-          ) || true) &
+          _s_migrate
+          _s_runid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$-$(date +%s%N)")
+          _s_t0=${EPOCHREALTIME/./}
+          _s_sql "INSERT INTO invocations (ID, command, args) VALUES ($(_s_q "$_s_runid"), $(_s_q "$(realpath "$dir/$command" --relative-to="$HOME")"), $(_s_q "$*"))"
+          trap _s_finish EXIT
+          # without an INT trap bash dies on Ctrl-C and the EXIT trap sees a stale $?.
+          # Not for sourced scripts: the trap would make their builtin loops uninterruptible.
+          if [[ ! -f "$dir/$command.inproc" && -z "${S_FORCE_INPROC:-""}" ]]; then
+            trap '_s_sigint=1' INT
+          fi
         fi
         if [[ -f "$dir/$command.inproc" ]] || [[ -n "${S_FORCE_INPROC:-""}" ]]; then
           source "$dir/$command" "$@"
@@ -69,14 +105,6 @@ checkScriptDir() {
           set +x
         else
           "$dir/$command" "$@"
-        fi
-        if [[ $do_track -eq 1 ]]; then
-          ( (
-            set +e
-            cmd="$(realpath "$dir/$command" --relative-to=$HOME)"
-            args="$*"
-            jo ID="$runid" command="$cmd" args="$args" | sqlite-utils insert --pk ID "$SCRIPTS_LOCAL_DIR/s-scripts-meta.db" executions -
-          ) || true) &
         fi
         exit 0
       fi

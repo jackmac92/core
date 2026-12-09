@@ -31,6 +31,7 @@
             # suffix: user's own tools win; these only guarantee run tracking works
             wrapProgram $out/bin/s --suffix PATH : ${
               pkgs.lib.makeBinPath [
+                pkgs.sqlite
                 pkgs.jo
                 pkgs.sqlite-utils
                 pkgs.util-linux

@@ -63,18 +63,6 @@ fpath=($fpath /usr/share/zsh/vendor-completions)
    =cat ~/.zcompdump | grep _cbisd=, you should be all set if that exits
    0
 *** sqlite DB setup
-Run the below w/in =litecli $SCRIPTS_LOCAL_DIR/s-scripts-meta.db=
-#+begin_src sqlite
-CREATE TABLE invocations(
-    ID INTEGER PRIMARY KEY,
-    command TEXT,
-    args TEXT,
-    ts DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE executions(
-    ID INTEGER PRIMARY KEY,
-    command TEXT,
-    args TEXT,
-    ts DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-#+end_src
+None needed. With =sqlite3= on =PATH=, =s= creates and migrates
+=$SCRIPTS_LOCAL_DIR/s-scripts-meta.db= itself: one =invocations= row per
+run, with exit code (=rc=) and duration (=ms=).
