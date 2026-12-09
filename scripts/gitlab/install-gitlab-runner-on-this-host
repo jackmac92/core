@@ -7,13 +7,14 @@ sudo gitlab-runner install --user=jmccown --working-directory=$HOME/gitlab-runne
 
 GITLAB_RUNNER_TAGS=$(chezmoi execute-template <<<"shell,{{ .chezmoi.hostname }}{{ if .is_cloud_worker }},droplet{{ end }},jmccown-user")
 REGISTRATION_TOKEN=${GITLAB_RUNNER_REGISTRATION_TOKEN:-$(s bitwarden get-field "gitlab.com" "gitlab-runner-registration-token")}
+# Token goes via env (gitlab-runner reads $REGISTRATION_TOKEN), not argv: sudo logs full command lines to the journal.
+export REGISTRATION_TOKEN
 
 if gum confirm "Install docker executor?"; then
     # docker executor
-    sudo gitlab-runner register \
+    sudo --preserve-env=REGISTRATION_TOKEN gitlab-runner register \
         --non-interactive \
         --url "https://gitlab.com/" \
-        --registration-token "$REGISTRATION_TOKEN" \
         --executor "docker" \
         --docker-image alpine:latest \
         --description "jackmac92 $(hostname) docker runner created at  $(date)" \
@@ -29,10 +30,9 @@ if gum confirm "Install shell executor?"; then
     fi
 
     # shell executor
-    sudo gitlab-runner register \
+    sudo --preserve-env=REGISTRATION_TOKEN gitlab-runner register \
         --non-interactive \
         --url "https://gitlab.com/" \
-        --registration-token "$REGISTRATION_TOKEN" \
         --executor "shell" \
         --description "jackmac92 $(hostname) shell runner created at $(date)" \
         --tag-list "$GITLAB_RUNNER_TAGS,shell-exe" \
@@ -41,4 +41,5 @@ if gum confirm "Install shell executor?"; then
         --access-level="not_protected"
 
 fi
+unset REGISTRATION_TOKEN
 sudo gitlab-runner start
