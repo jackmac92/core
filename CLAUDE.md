@@ -27,6 +27,7 @@ Special execution modes (checked in order):
 ### Special Script Flags
 - `.inproc` sidecar → script is sourced instead of executed (for shell builtins/aliases)
 - `.direnv` sidecar → script runs under `direnv exec`
+- `.notrack` sidecar → run is not recorded in the SQLite DB (high-frequency or secret-bearing args)
 
 ### Completion (`completion/_s`)
 - Zsh compdef-based, reads `$SCRIPTS_PATH` at completion time

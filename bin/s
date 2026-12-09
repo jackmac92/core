@@ -41,7 +41,11 @@ checkScriptDir() {
       dir="$dir/$command"
     elif [[ -f "$dir/$command" ]]; then
       if [[ -x "$dir/$command" ]]; then
-        if [[ $can_track -eq 1 && $IS_TOPLEVEL_CALL -eq 1 ]]; then
+        do_track=0
+        if [[ $can_track -eq 1 && $IS_TOPLEVEL_CALL -eq 1 && ! -e "$dir/$command.notrack" ]]; then
+          do_track=1
+        fi
+        if [[ $do_track -eq 1 ]]; then
           runid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$-$(date +%s%N)")
           ( (
             set +e
@@ -66,7 +70,7 @@ checkScriptDir() {
         else
           "$dir/$command" "$@"
         fi
-        if [[ $can_track -eq 1 && $IS_TOPLEVEL_CALL -eq 1 ]]; then
+        if [[ $do_track -eq 1 ]]; then
           ( (
             set +e
             cmd="$(realpath "$dir/$command" --relative-to=$HOME)"

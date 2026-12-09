@@ -43,6 +43,10 @@ if [ -e "$tgt_file.inproc" ]; then
     scriptgit cp "$tgt_file.inproc" "$dest_file.inproc"
 fi
 
+if [ -e "$tgt_file.notrack" ]; then
+    scriptgit cp "$tgt_file.notrack" "$dest_file.notrack"
+fi
+
 s edit "$dest_file_cmpts"
 s mkhelp "$dest_file_cmpts"
 

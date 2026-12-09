@@ -55,6 +55,10 @@ if [ -e "$tgt_file.inproc" ]; then
     s util mv-and-commit-if-appropriate "$tgt_file.inproc" "$dest_file.inproc" || mv "$tgt_file.inproc" "$dest_file.inproc"
 fi
 
+if [ -e "$tgt_file.notrack" ]; then
+    s util mv-and-commit-if-appropriate "$tgt_file.notrack" "$dest_file.notrack" || mv "$tgt_file.notrack" "$dest_file.notrack"
+fi
+
 if [ -n "${S_SCRIPTS_AUTO_REWRITE_RENAMES:-""}" ]; then
     s util post-rename-rewrite-scripts "$tgt_file_cmpts" "$dest_file_cmpts"
 fi

@@ -17,6 +17,7 @@ git rm -f "$tgt_file"
 # Try deleting all related files that may exist or not
 git rm --ignore-unmatch -f "$tgt_file.help"
 git rm --ignore-unmatch -f "$tgt_file.inproc"
+git rm --ignore-unmatch -f "$tgt_file.notrack"
 
 git commit -m "deleted script"
 
