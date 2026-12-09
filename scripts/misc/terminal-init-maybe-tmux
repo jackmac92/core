@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-export INHIBIT_S_INNER_CALL=1
+# s exported S_INNER_CALL to launch us; drop it so shells/tmux below track top-level s calls
+unset S_INNER_CALL INHIBIT_S_INNER_CALL
 
 for ii in $(seq 20); do echo; done
 
