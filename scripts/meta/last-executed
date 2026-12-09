@@ -5,6 +5,6 @@ exclude=${1:-"____unmatchable____"}
 LIMIT=${2-1}
 
 exclude_escaped=${exclude//\'/\'\'}
-query="SELECT command FROM executions WHERE command NOT LIKE '%$exclude_escaped%' ORDER BY ID DESC LIMIT $LIMIT"
+query="SELECT command FROM executions WHERE command NOT REGEXP '$exclude_escaped' ORDER BY rowid DESC LIMIT $LIMIT"
 
 sqlite3 "$SCRIPTS_LOCAL_DIR/s-scripts-meta.db" "$query"
