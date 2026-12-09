@@ -6,6 +6,20 @@ argument=${@:-"$(s meta last-invoked "(edit|cat|whicha?)")"}
 
 tgt_file="$(s which "$argument")"
 
+# stable scripts live read-only in /nix/store: copy into staging (which shadows stable) and edit that
+if [[ $tgt_file == /nix/store/*/share/s-scripts/stable/* ]]; then
+    staged="$(dirname "$(readlink -f "$0")")/${tgt_file#*/share/s-scripts/stable/}"
+    mkdir -p "$(dirname "$staged")"
+    for ext in "" .help .inproc .direnv; do
+        if [[ -e "$tgt_file$ext" ]]; then
+            cp "$tgt_file$ext" "$staged$ext"
+            chmod u+w "$staged$ext"
+        fi
+    done
+    echo "copied stable script to staging: $staged (run s meta promote to re-promote)" >&2
+    tgt_file="$staged"
+fi
+
 if cat ~/.local/chezmoi-managed-paths | grep -q '^'"$tgt_file"; then
     chezmoi edit --apply "$tgt_file"
 else

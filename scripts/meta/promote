@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Move a staging script (and its sidecars) into stable/, packaged into the Nix store on rebuild
+set -euo pipefail
+
+[[ $# -gt 0 ]] || { echo "usage: s meta promote <category> <script>  (or category/script)" >&2; exit 2; }
+rel="$*"
+rel="${rel// //}"
+repo="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+src="$repo/scripts/$rel"
+dst="$repo/stable/$rel"
+[[ -f $src ]] || { echo "no staging script at $src" >&2; exit 1; }
+
+if grep -qE 'dirname|BASH_SOURCE|\.local/s-scripts|SCRIPTS_PATH' "$src"; then
+  echo "warning: $rel refers to its own location or the checkout; it may break from /nix/store" >&2
+fi
+
+mkdir -p "$(dirname "$dst")"
+paths=()
+for ext in "" .help .inproc .direnv; do
+  if [[ -e "$src$ext" ]]; then
+    mv -f "$src$ext" "$dst$ext"
+    paths+=("scripts/$rel$ext" "stable/$rel$ext")
+  fi
+done
+git -C "$repo" add -A -- "${paths[@]}"
+
+echo "promoted $rel; commit, push, then: nix flake update s-scripts && chezmoi apply" >&2

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# List staging scripts with at least N successful runs (default 5): "<runs> <path>"
+set -euo pipefail
+
+min=${1:-5}
+[[ $min =~ ^[0-9]+$ ]] || { echo "usage: s meta promote-candidates [min-runs]" >&2; exit 2; }
+scripts_root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+# rc is the script's exit code, recorded by bin/s (tracking schema v1)
+sqlite3 -separator ' ' "$SCRIPTS_LOCAL_DIR/s-scripts-meta.db" \
+  "SELECT count(*), substr(command, instr(command, 's-scripts/scripts/') + 18)
+   FROM invocations WHERE rc = 0 AND command LIKE '%s-scripts/scripts/%'
+   GROUP BY command HAVING count(*) >= $min ORDER BY 1 DESC" |
+  while read -r runs rel; do
+    # skip rows for scripts already promoted (no longer in staging)
+    [[ -f "$scripts_root/$rel" ]] && echo "$runs $rel"
+  done || true
