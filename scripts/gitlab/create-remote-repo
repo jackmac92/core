@@ -10,9 +10,9 @@ repoprivacy=${1:-""}
 
 labinitflags="--private"
 if [[ $repoprivacy = *public* ]]; then
-	labinitflags=""
+	labinitflags="--public"
 fi
 
-lab repo create --remote origin $labinitflags
+glab repo create --remoteName origin $labinitflags
 
 chronic s gitlab add-runner-to-project-dwim || echo "Failed to add gitlab runners"
