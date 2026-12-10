@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Block until a tmux pane's foreground command finishes. Pane picked via fzf, or pass a pane id (%N).
+set -euo pipefail
+
+target=${1:-}
+if [[ -z $target ]]; then
+    target=$(tmux list-panes -a -F '#{pane_id} #{session_name}:#{window_index}.#{pane_index} [#{window_name}] (#{pane_current_command})' |
+        grep -v "^${TMUX_PANE:-none} " |
+        fzf --preview 'tmux capture-pane -ep -t {1} | grep .' --preview-window 'down,70%,follow' |
+        awk '{print $1}')
+fi
+[[ -n $target ]] || exit 1
+# tmux display on a missing target exits 0 with empty formats, so check the resolved id
+id=$(tmux display -p -t "$target" '#{pane_id}' 2>/dev/null) || true
+[[ -n $id ]] || { echo "no such pane: $target" >&2; exit 1; }
+target=$id
+
+# Busy = the tty's foreground process group is not the pane's shell (shell is session leader, so pgid == pid).
+# shortcut: a pane started with a non-shell command (e.g. `tmux new-window vim`) reads as idle; upgrade by checking pane_start_command if needed.
+busy() {
+    local pid
+    pid=$(tmux display -p -t "$target" '#{?pane_dead,,#{pane_pid}}' 2>/dev/null) || return 1
+    [[ -n $pid ]] || return 1
+    [[ $(ps -o tpgid= -p "$pid" | tr -d ' ') != "$pid" ]]
+}
+
+echo "waiting on $target ($(tmux display -p -t "$target" '#{session_name}:#{window_index}.#{pane_index} #{pane_current_command}'))"
+while busy; do sleep 1; done
+echo "done: $target"
