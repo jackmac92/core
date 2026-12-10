@@ -26,10 +26,7 @@ response=$(http --ignore-stdin --body POST \
 	maximum_timeout:=3600 \
 	access_level="not_protected")
 
-if ! runner_token="$(jq -er '.token // empty' <<<"$response")"; then
-	echo "runner creation failed: $response" >&2
-	exit 1
-fi
+runner_token="$(jq -r '.token' <<<"$response")"
 
 chronic s bitwarden upsert-field "gitlab.com" "runner-token-${osnamelowercase}-dind" "$runner_token"
 
